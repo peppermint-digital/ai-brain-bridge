@@ -2,6 +2,7 @@
 
 namespace Peppermint\AiBrainBridge\Events;
 
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Peppermint\AiBrainBridge\Auth\OAuthTokenProvider;
@@ -47,13 +48,30 @@ class EventPublisher
                     EventSignature::HEADER => EventSignature::sign($rawBody, $secret),
                     'X-Idempotency-Key' => $event->idempotencyKey,
                 ])
-                ->retry((int) $retry['times'], (int) $retry['sleep_ms'])
+                ->retry(
+                    (int) $retry['times'],
+                    (int) $retry['sleep_ms'],
+                    // 4xx wiederholen bringt nichts: dieselbe Anfrage bekommt dieselbe Antwort.
+                    when: fn (\Throwable $e): bool => ! ($e instanceof RequestException && $e->response->clientError()),
+                    throw: false,
+                )
                 ->withBody($rawBody, 'application/json')
                 ->post($endpoint);
 
             if ($response->successful()) {
                 return true;
             }
+
+            // Fuer das Ereignis ist in AI Brain kein Empfaenger eingetragen (pm Bug #1599).
+            // Niemand hoert zu — das ist kein Fehler des Senders.
+            if ($response->status() === 422 && $response->json('error') === 'no_subscriber') {
+                Log::info('ai-brain-bridge: no subscriber', ['type' => $event->type]);
+
+                return false;
+            }
+
+            // 5xx nach allen Versuchen: wie bisher als Ausnahme in den ERROR-Zweig.
+            $response->throwIf($response->serverError());
 
             Log::warning('ai-brain-bridge: event publish non-success', [
                 'type' => $event->type,
