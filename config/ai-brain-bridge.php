@@ -28,24 +28,6 @@ return [
     ],
 
     /*
-    | Peer-to-Peer-Konnektoren (Phase 3, Track B) — Produkt↔Produkt OHNE Brain.
-    | Standard AUS. Wenn aktiv, registriert das SDK den öffentlichen claim-Endpoint
-    | (Code = Secret, gethrottelt) + die admin-gegateten Verwaltungs-Routen.
-    | `api_url` = wohin Peers MICH rufen (default: app.url).
-    */
-    'peer' => [
-        // Standardmäßig AN — die Peer-Anbindung läuft komplett über die Produkt-UI,
-        // ohne .env-Eingriff. Der claim-Endpoint ist ohne ausgestellte Codes nur eine
-        // 422-Maschine (Token = Secret, einmalig, 15 Min). Opt-out via PEER_CONNECT=false.
-        'enabled' => filter_var(env('PEER_CONNECT', true), FILTER_VALIDATE_BOOL),
-        // Eigene API-Basis (wohin Peers MICH rufen). Default: app.url — kein .env nötig.
-        'api_url' => env('PEER_API_URL'),
-        'openapi_url' => env('PEER_OPENAPI_URL'),
-        'claim_route' => env('PEER_CLAIM_ROUTE', '/api/v1/connect/claim'),
-        'claim_middleware' => ['api', 'throttle:20,1'],
-    ],
-
-    /*
     | OAuth2 client-credentials (Laravel Passport). Einheitliche Auth für
     | MCP- und Event-Calls an AI Brain. Scope mcp:use.
     */
@@ -225,15 +207,6 @@ return [
         // und welche Route der Klick oeffnet (Einstellungen der Verbindung).
         'anzeige_name' => env('AI_BRAIN_VERBINDUNG_ANZEIGE_NAME', 'AI Brain'),
         'einstellungen_route' => env('AI_BRAIN_VERBINDUNG_EINSTELLUNGEN_ROUTE', 'settings.ai-brain'),
-    ],
-
-    /*
-    | System zu System ueber Brain (AI Brain #5243) — der Ersatz fuer die
-    | Peer-Schiene. Es ist nichts einzurichten: Der Weg nutzt dieselbe
-    | OAuth-Anbindung wie alles andere. Nur die Zeitgrenze steht hier.
-    */
-    'gateway' => [
-        'timeout' => (int) env('AI_BRAIN_GATEWAY_TIMEOUT', 20),
     ],
 
     /*

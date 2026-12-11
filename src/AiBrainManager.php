@@ -10,30 +10,25 @@ use Peppermint\AiBrainBridge\Config\BridgeConfig;
 use Peppermint\AiBrainBridge\Events\AiBrainEventReceived;
 use Peppermint\AiBrainBridge\Events\Event as BridgeEvent;
 use Peppermint\AiBrainBridge\Events\EventPublisher;
-use Peppermint\AiBrainBridge\Gateway\GatewayClient;
 use Peppermint\AiBrainBridge\Http\Middleware\ResolveAiBrainActingUser;
 use Peppermint\AiBrainBridge\Mcp\McpClient;
 
 /**
  * Zentrale Fassade des Bridge-SDK. Kapselt beide Schienen:
  *  - MCP (synchron): call(), brain()
- *
- * `mcp(string $url)` gab es hier bis zum 12.11.2026 — ein MCP-Client fuer eine
- * BELIEBIGE Adresse. Damit konnte ein Produkt jedes andere direkt ansprechen,
- * ohne Freigabe in `comm_layer.gateway_grants` und ohne Fail-closed. Gemessen
- * am 12.11.2026 ueber AI Brain, drei Produkte (app/routes/config/database/
- * tests, dazu die 24 nanoclaw-Pakete) und die Quellen von acht Paketen: NULL
- * Aufrufer im Code. Das einzige Vorkommen stand in der README — als Beispiel,
- * direkt ueber dem Gateway-Abschnitt, der den richtigen Weg lehrt.
- *
- * Der Weg zu einem anderen Produkt ist `gateway()`: Man nennt einen Vorgang,
- * kein Zielsystem, und ohne Freigabe gibt es keinen Weg (Aufgabe #9882). Die
- * Nabe selbst erreicht ihre angebundenen Produkte ueber ihren EIGENEN
- * `ProductGateway` und hat `mcp()` nie gebraucht — auch das gemessen.
  *  - Channels (Spezial-MCP): channel()
  *  - Events (async): emit(), on()
  *
  * Jedes Produkt nutzt nur diese API — kein rohes JSON-RPC/HTTP/Auth/Retry.
+ *
+ * ## Produkt ↔ AI Brain, und sonst nichts
+ *
+ * Ein anderes PRODUKT erreicht man hier nicht: Die Produkte reden seit dem
+ * 11.12.2026 direkt miteinander (#11303), jedes ueber die Schnittstelle des
+ * Ziels. `gateway()`, `providers()` und `anbieterMitGrund()`, die ueber AI
+ * Brain vermittelten, sind entfallen — und `mcp(string $url)`, ein Client fuer
+ * eine beliebige Adresse, schon am 12.11.2026 (#9882).
+ * `KeinProduktUeberBrainTest` und `KeinOffenerMcpWegTest` halten das fest.
  */
 class AiBrainManager
 {
@@ -359,7 +354,13 @@ class AiBrainManager
     }
 
     /**
-     * Signatur für Aufrufe an ein anderes PRODUKT (Peer), nicht an AI Brain.
+     * Signatur im Altformat: nur die E-Mail, ohne Produkt-Slug.
+     *
+     * ⛔ Nicht löschen, auch wenn der Name nach der abgebauten Peer-Schiene
+     * klingt: Sie ist der Rückfall von {@see signActingUser()} gegenüber AI
+     * BRAIN, wenn ein Produkt nicht per One-Click angebunden ist (#11303).
+     *
+     * Ursprünglich für Aufrufe an ein anderes Produkt (Peer) geschrieben:
      *
      * Bewusst weiterhin das Altformat (nur E-Mail): Die Gegenseite prüft mit
      * und die Produkte aktualisieren dieses Paket nicht gleichzeitig. Würde hier
@@ -420,76 +421,6 @@ class AiBrainManager
     public function call(string $tool, array $arguments = []): array
     {
         return $this->brain()->callTool($tool, $arguments);
-    }
-
-    /**
-     * Einen Vorgang bei einem ANDEREN System ausloesen — ueber Brain (#5243).
-     *
-     *     AiBrain::gateway('tasks.create', ['title' => 'Ticket 5']);
-     *
-     * Ersetzt die Peer-Schiene: Man nennt einen Vorgang, kein Zielsystem. Wer
-     * ihn bedient, weiss das Faehigkeits-Register in Brain.
-     *
-     * @param  array<string, mixed>  $arguments
-     * @param  string|null  $product  Nur, wenn ausdruecklich EIN System gemeint ist.
-     * @return array{ok: bool, data: array<mixed>|null, text: string|null, error: string|null, message: string|null, product: string|null}
-     */
-    public function gateway(
-        string $capability,
-        array $arguments = [],
-        ?string $product = null,
-        ?string $actingAs = null,
-        ?string $channel = null,
-    ): array {
-        return (new GatewayClient(
-            $this->config,
-            $this->tokens,
-            fn (): array => $this->actingUserHeaders($actingAs, $channel),
-        ))->call($capability, $arguments, $product);
-    }
-
-    /**
-     * Welche Systeme bedienen einen Vorgang? (#7490)
-     *
-     * Gegenstueck zu `gateway()`, das das Zielsystem bewusst verschweigt. Fuer
-     * einen Kalender ist es Inhalt: Jedes angebundene System wird eine eigene
-     * Quelle mit Farbe, Filterknopf und „hier anlegen".
-     *
-     * Nur Systeme, fuer die dieses hier freigeschaltet ist; das eigene steht
-     * nicht darin. Ein Fehlschlag ist eine leere Liste.
-     *
-     * @return array<int, array{slug: string, name: string|null, url: string|null, capabilities: array<int, string>}>
-     */
-    public function providers(string $capability, ?string $actingAs = null, ?string $channel = null): array
-    {
-        return (new GatewayClient(
-            $this->config,
-            $this->tokens,
-            fn (): array => $this->actingUserHeaders($actingAs, $channel),
-        ))->providers($capability);
-    }
-
-    /**
-     * Wie {@see providers()}, aber mit Grund, wenn die Liste nicht kam (Bug #1513).
-     *
-     * Form wie {@see gateway()}: `ok`, `data` (die Anbieterzeilen), `error`,
-     * `message`. Ausfall von Brain ist `unreachable`, eine Absage von Brain
-     * traegt den Namen, den Brain schickt (`not_allowed`, ...). Leer mit
-     * `ok: true` heisst: niemand bedient den Vorgang.
-     *
-     * `providers()` bleibt, wie es ist — fuenf Pakete rufen es und duerfen
-     * davon nichts merken. Begruendung an
-     * {@see GatewayClient::anbieterMitGrund()}.
-     *
-     * @return array{ok: bool, data: array<int, array<string, mixed>>|null, text: null, error: string|null, message: string|null, product: null}
-     */
-    public function anbieterMitGrund(string $capability, ?string $actingAs = null, ?string $channel = null): array
-    {
-        return (new GatewayClient(
-            $this->config,
-            $this->tokens,
-            fn (): array => $this->actingUserHeaders($actingAs, $channel),
-        ))->anbieterMitGrund($capability);
     }
 
     public function brain(): McpClient

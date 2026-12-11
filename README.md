@@ -14,10 +14,8 @@ Kommunikationslayer (v1)"** in AI Brain.
 | **MCP** | synchrone Daten & Aktionen (beide Richtungen) | MCP-Tool-Calls über OAuth |
 | **Events** | asynchrone Benachrichtigungen (beide Richtungen) | signierter Event-Bus |
 
-AI Brain ist der Hub für beide Schienen. Daneben können Produkte über eine
-**Peer-Verbindung** auch direkt miteinander sprechen (`PeerClient` +
-`peer.acting-user`) — das läuft nicht über AI Brain und ist eine Abmachung
-zwischen den beteiligten Produkten.
+Beide Schienen verbinden ein Produkt mit AI Brain. Untereinander reden die
+Produkte direkt, ohne dieses Paket.
 
 ## Identitäts-Modi — Service vs. User
 
@@ -59,66 +57,16 @@ use Peppermint\AiBrainBridge\Facades\AiBrain;
 // Ein AI-Brain-Tool aufrufen
 $tasks = AiBrain::call('list-tasks-tool', ['project' => 'peppermint-verwaltung']);
 AiBrain::call('create-task-tool', ['project' => '…', 'title' => 'Aus Mail erstellt']);
-
-// Ein anderes PRODUKT ansprechen? Nicht hier — siehe „Gateway" darunter.
-// Man nennt einen Vorgang, kein Zielsystem, und ohne Freigabe gibt es
-// keinen Weg. `AiBrain::mcp($beliebigeUrl)` gab es bis zum 12.11.2026 und
-// ist entfallen: Es umging genau diese Freigabe (#9882).
 ```
 
-### Gateway — ein Vorgang bei einem ANDEREN Produkt (K11)
+### Ein anderes Produkt ansprechen? Nicht hier
 
-Man nennt einen **Vorgang**, kein Zielsystem. Wer ihn bedient, weiß das
-Fähigkeits-Register in AI Brain — gemessen, nicht gepflegt. Damit muss die
-Verwaltung nicht wissen, wo Aufgaben liegen; sie muss nur wissen, dass sie
-welche braucht.
+Dieses Paket verbindet ein Produkt mit **AI Brain**, nicht Produkte
+untereinander. Die reden seit dem 11.12.2026 direkt miteinander (#11303): über
+die Schnittstelle des Ziels, mit einem Schlüssel, den das Ziel ausstellt.
 
-```php
-$r = AiBrain::gateway('tasks.create', ['title' => 'Aus Ticket 5']);
-// ['ok' => true, 'data' => [...], 'product' => 'peppermint-manager', ...]
-```
-
-Fehler sind unterscheidbar und schlagen **nicht** als Ausnahme hoch:
-`not_offered` (das kann gerade niemand), `not_allowed` (dieses System darf das
-nicht), `unreachable` (das Ziel antwortet nicht), `tool_failed` (das Ziel hat
-abgelehnt). Fail-closed: Ohne Freigabe in Brains `gateway_grants` ist der Weg
-zu — **die Freigabe wird eingetragen, BEVOR das Produkt umgebaut wird.**
-Andersherum stehen Auswahllisten leer da, mit „nicht freigeschaltet" im Log,
-und es fällt niemandem auf.
-
-**Und wer bedient ihn?**
-
-```php
-AiBrain::providers('calendar.events.list');
-// [[
-//   'slug' => 'peppermint-manager',
-//   'name' => 'Peppermint Manager',
-//   'key'   => 'manager',                        // Slug ohne das gemeinsame Präfix
-//   'label' => 'Manager',                        // Name ohne „Peppermint"
-//   'url'  => 'https://pm…',                      // fürs Sprungziel, nicht die MCP-Adresse
-//   'capabilities' => ['calendar.events.list', …], // was es kann UND wir dürfen
-// ]]
-```
-
-`key` und `label` werden **hier** abgeleitet und nicht in jedem Produkt neu.
-Das ist keine Bequemlichkeit: Der Schlüssel steckt in den Termin-Kennungen
-(`manager:7`) und in den gespeicherten Filtern der Nutzer. Leitete ihn jedes
-Produkt selbst ab, hieße dasselbe System in zwei Oberflächen irgendwann
-verschieden — und ein gespeicherter Filter wäre stumm falsch, ohne dass etwas
-bricht.
-
-`capabilities` ist die **Schnittmenge** aus dem, was das System anbietet, und
-dem, was dieses hier auslösen darf. Ohne sie müsste man je Vorgang erneut
-fragen — für einen Kalender sechsmal, nur um zu wissen, ob „löschen"
-erscheinen darf. Und raten darf man nicht: Ein Knopf, der beim Drücken
-abgewiesen wird, ist schlechter als keiner.
-
-Das Gegenstück zu `gateway()`, das das Zielsystem bewusst verschweigt. Für
-einen Kalender ist es Inhalt: Jedes angebundene System wird eine eigene Quelle
-mit Farbe, Filterknopf und „hier anlegen". Zurück kommen nur Systeme, für die
-dieses hier freigeschaltet ist; das eigene steht nicht darin, und ein
-Fehlschlag ist eine leere Liste — der eigene Kalender soll nicht leer werden,
-weil die Auskunft fehlt.
+`AiBrain::gateway()`, `providers()` und `anbieterMitGrund()` sind deshalb
+entfallen, `AiBrain::mcp($beliebigeUrl)` schon am 12.11.2026 (#9882).
 
 ### Channels — „ein Chat pro Channel"
 Läuft über den **einheitlichen MCP-Weg** (`/mcp/brain`, OAuth `mcp:use`) — dieselbe

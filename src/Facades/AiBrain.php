@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Facade;
 
 /**
  * @method static array call(string $tool, array $arguments = [])
- * @method static array gateway(string $capability, array $arguments = [], ?string $product = null, ?string $actingAs = null, ?string $channel = null)
- * @method static array providers(string $capability, ?string $actingAs = null, ?string $channel = null)
- * @method static array anbieterMitGrund(string $capability, ?string $actingAs = null, ?string $channel = null)
  * @method static \Peppermint\AiBrainBridge\AiBrainManager resolveActingUserUsing(?callable $resolver)
  * @method static mixed asService(callable $callback)
  * @method static bool istVerbunden(?\Illuminate\Contracts\Auth\Authenticatable $person = null)

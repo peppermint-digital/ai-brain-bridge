@@ -177,3 +177,19 @@ it('signiert mit dem Slug aus dem Claim-Store, nicht mit dem Config-Wert', funct
 
     @unlink($store);
 });
+
+it('actingUserHeaders() nimmt eine ausdruecklich benannte Person, wenn niemand angemeldet ist', function () {
+    // Kundenformular, Hintergrund-Lauf: keine Sitzung, aber ein Mensch, dem der
+    // Vorgang gehoert (AI Brain #5243). Frueher nur ueber `gateway()` geprueft
+    // (#11303); die Umschaltleiste benutzt den Weg weiter.
+    config()->set('ai-brain-bridge.events.secret', 'shared-secret');
+    config()->set('ai-brain-bridge.store_path', bridgeStoreWithSlug('mein-produkt'));
+    app()->forgetInstance(\Peppermint\AiBrainBridge\AiBrainManager::class);
+    AiBrain::resolveActingUserUsing(fn () => null);
+
+    expect(AiBrain::actingUserHeaders('haase@example.test', 'verwaltung:kundenformular'))->toBe([
+        McpClient::ACTING_USER_HEADER => 'haase@example.test',
+        McpClient::ACTING_SIG_HEADER => 'sha256='.hash_hmac('sha256', 'mein-produkt|haase@example.test', 'shared-secret'),
+        'X-AI-Brain-Channel' => 'verwaltung:kundenformular',
+    ]);
+});

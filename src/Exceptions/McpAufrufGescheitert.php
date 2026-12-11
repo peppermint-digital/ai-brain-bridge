@@ -53,9 +53,8 @@ namespace Peppermint\AiBrainBridge\Exceptions;
  * `503 -> unreachable`, Rest `-> tool_failed` steht beim Aufrufer.
  *
  * Das ist keine Faulheit, sondern eine offene Entscheidung: Die vier Namen
- * sind heute Zeichenketten, die die NABE in der Antwort schickt
- * ({@see \Peppermint\AiBrainBridge\Gateway\GatewayClient::call()} liest sie
- * aus `$daten['error']`); die Bruecke hat dafuer keinen eigenen Typ. Einen
+ * sind Zeichenketten aus dem Wortschatz der NABE; die Bruecke hat dafuer
+ * keinen eigenen Typ. Einen
  * einzufuehren waere ein neues Vokabular an einer Stelle, die vor allen vier
  * Produkten sitzt — und das gehoert entschieden, nicht nebenbei gebaut.
  *

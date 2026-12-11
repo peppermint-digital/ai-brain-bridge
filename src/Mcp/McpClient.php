@@ -9,8 +9,7 @@ use Peppermint\AiBrainBridge\Exceptions\AiBrainBridgeException;
 use Peppermint\AiBrainBridge\Exceptions\McpAufrufGescheitert;
 
 /**
- * Minimaler MCP-Client (Streamable-HTTP, JSON-RPC) für einen MCP-Server —
- * z.B. AI Brain (/mcp/brain) oder ein Produkt (/mcp/{produkt}).
+ * Minimaler MCP-Client (Streamable-HTTP, JSON-RPC) für AI Brain (/mcp/brain).
  *
  * Schiene 1 (synchrone Daten/Aktionen). Auth via OAuth-Bearer.
  *
@@ -18,13 +17,13 @@ use Peppermint\AiBrainBridge\Exceptions\McpAufrufGescheitert;
  * schlank gehalten; in P2 gegen den echten laravel/mcp-HTTP-Transport
  * verifizieren (siehe Wiki „Kommunikationslayer v1").
  *
- * ## Nicht selbst bauen — der Weg zu einem anderen PRODUKT ist `gateway()`
+ * ## Nicht selbst bauen — der Weg zu einem anderen PRODUKT fuehrt nicht hier durch
  *
  * @internal Diese Klasse wird von {@see \Peppermint\AiBrainBridge\AiBrainManager::brain()}
  * gebaut und sonst von niemandem. Sie nimmt eine BELIEBIGE Adresse, und genau
- * das ist der Grund fuer diesen Hinweis: Wer sie selbst baut, spricht ein
- * anderes Produkt direkt an — ohne Freigabe in `comm_layer.gateway_grants`
- * und ohne Fail-closed.
+ * das ist der Grund fuer diesen Hinweis: Wer sie selbst baut und auf ein
+ * anderes Produkt richtet, schickt ihm das AI-Brain-Token dieses Produkts samt
+ * signierter Personenangabe. Beides ist fuer AI Brain bestimmt.
  *
  * `AiBrainManager::mcp(string $url)` war die bequeme Form davon und ist am
  * 12.11.2026 entfallen (Aufgabe #9882, null Aufrufer, gemessen). Der Hinweis
@@ -41,7 +40,7 @@ use Peppermint\AiBrainBridge\Exceptions\McpAufrufGescheitert;
  *
  * | Gegenstelle | Weg |
  * |---|---|
- * | ein anderes PRODUKT | `AiBrain::gateway('<vorgang>', …, $slug)` |
+ * | ein anderes PRODUKT | direkt, ueber dessen eigene Schnittstelle und mit dessen Schluessel (#11303) — nicht ueber dieses Paket |
  * | die NABE | `AiBrain::call('<werkzeug>')` / `AiBrain::brain()` |
  * | die AUSSENWELT | direkt, nicht ueber diese Klasse |
  */

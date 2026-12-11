@@ -1,6 +1,8 @@
 <?php
 
+use Illuminate\Support\Facades\Http;
 use Peppermint\AiBrainBridge\AiBrainManager;
+use Peppermint\AiBrainBridge\Facades\AiBrain;
 use Peppermint\AiBrainBridge\Mcp\McpClient;
 
 /**
@@ -10,14 +12,13 @@ use Peppermint\AiBrainBridge\Mcp\McpClient;
  *
  * `AiBrainManager::mcp(string $url)` gab einen MCP-Client fuer eine BELIEBIGE
  * Adresse heraus. Damit konnte ein Produkt jedes andere direkt ansprechen —
- * ohne Freigabe in `comm_layer.gateway_grants` und ohne Fail-closed. Der
- * Docblock nannte es selbst „z.B. ein Produkt-MCP-Server".
+ * und schickte ihm dabei sein AI-Brain-Token samt signierter Personenangabe.
+ * Der Docblock nannte es selbst „z.B. ein Produkt-MCP-Server".
  *
  * Gemessen am 12.11.2026 ueber AI Brain, drei Produkte
  * (app/routes/config/database/tests, dazu die 24 nanoclaw-Pakete) und die
  * Quellen von acht Paketen: **null Aufrufer im Code.** Das einzige Vorkommen
- * stand in der README — als Beispiel, direkt ueber dem Gateway-Abschnitt, der
- * den richtigen Weg lehrt. Wer sie las, lernte die Abkuerzung zuerst.
+ * stand in der README — als Beispiel.
  *
  * ## Der Riegel fragt nach dem TYP, nicht nach dem NAMEN
  *
@@ -33,7 +34,9 @@ use Peppermint\AiBrainBridge\Mcp\McpClient;
  * Ein Riegel, der nur sagt „dieser Weg darf nicht existieren", liest sich wie
  * „hier wurde etwas geloescht" — und der Naechste stellt es als verlorene
  * Funktion wieder her. Deshalb sichert dieselbe Reihe zu, dass der RICHTIGE
- * Weg da ist (`gateway()`, `providers()`). Die Methode dazu steht im Wiki
+ * Weg geht: `call()` und `channel()` zu AI Brain. Zu einem anderen Produkt
+ * fuehrt seit #11303 gar keiner mehr durch dieses Paket, das haelt
+ * `KeinProduktUeberBrainTest`. Die Methode dazu steht im Wiki
  * („Die zentrale Antwort existiert — gerufen wird sie nicht"): Richtung 1
  * allein ist zweideutig.
  *
@@ -106,23 +109,25 @@ it('und brain() nimmt seine Adresse aus der Konfiguration, statt sie anzunehmen'
     expect($brain->getNumberOfParameters())->toBe(0);
 });
 
-it('RICHTUNG 2: der richtige Weg ist da — sonst liest sich der Riegel als Verlust', function () {
-    // Ohne das hier wuerde der Riegel oben wie eine Loeschung aussehen, und
-    // der Naechste stellt `mcp()` als „verlorene Funktion" wieder her. Es ist
-    // keine Loeschung, sondern ein Umzug: Der Weg zu einem anderen Produkt
-    // heisst `gateway()`, und `providers()` sagt, wer einen Vorgang bedient.
-    expect(method_exists(AiBrainManager::class, 'gateway'))->toBeTrue()
-        ->and(method_exists(AiBrainManager::class, 'providers'))->toBeTrue();
+it('RICHTUNG 2: der Weg zu AI Brain geht — sonst liest sich der Riegel als Verlust', function () {
+    // Ohne das hier saehe der Riegel oben auch dann gut aus, wenn `brain()`
+    // ins Leere fuehrte. Geprueft wird die Adresse, die wirklich herauskommt:
+    // die aus der Konfiguration, nicht eine mitgegebene.
+    config()->set('ai-brain-bridge.oauth.token_url', 'https://brain.test/oauth/token');
+    config()->set('ai-brain-bridge.oauth.client_id', 'cid');
+    config()->set('ai-brain-bridge.oauth.client_secret', 'csec');
+    config()->set('ai-brain-bridge.mcp.brain_url', 'https://brain.test/eigener/mcp');
 
-    // Und `gateway()` nennt einen VORGANG zuerst, nicht ein Zielsystem: Der
-    // erste Parameter ist die Faehigkeit, das Produkt ist optional und steht
-    // hinten.
-    $gateway = new ReflectionMethod(AiBrainManager::class, 'gateway');
-    $parameter = $gateway->getParameters();
+    Http::fake([
+        'brain.test/oauth/token' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+        'brain.test/eigener/mcp' => Http::response(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['structuredContent' => ['ok' => true]]]),
+    ]);
+    Http::preventStrayRequests();
 
-    expect($parameter[0]->getName())->toBe('capability')
-        ->and($parameter[2]->getName())->toBe('product')
-        ->and($parameter[2]->isOptional())->toBeTrue();
+    expect(AiBrain::call('list-projects-tool'))->toMatchArray(['ok' => true]);
+
+    Http::assertSent(fn ($anfrage) => $anfrage->url() === 'https://brain.test/eigener/mcp'
+        && str_contains($anfrage->body(), 'list-projects-tool'));
 });
 
 it('die Klasse selbst sagt, dass sie nicht selbst gebaut werden soll', function () {
@@ -139,5 +144,5 @@ it('die Klasse selbst sagt, dass sie nicht selbst gebaut werden soll', function 
 
     expect($kopf)->toBeString()
         ->and($kopf)->toContain('@internal')
-        ->and($kopf)->toContain('gateway()');
+        ->and($kopf)->toContain('dessen eigene Schnittstelle');
 });
